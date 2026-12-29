@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CUP DROP HEROES</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1a120b;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #gameContainer {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    height: 100dvh;
+    max-height: 860px;
+    background: #5c3a21;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,0,0,0.8);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  /* 上部HUD */
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .badge {
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 800;
+    border: 1.5px solid rgba(255,255,255,0.25);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    text-shadow: 0 1px 2px #000;
+  }
+  .badge.ammo { color: #ffd93d; border-color: #ffd93d; }
+  .badge.wave { color: #6bcb77; border-color: #6bcb77; }
+  .badge.hp { color: #ff6b6b; border-color: #ff6b6b; }
+
+  /* オーバーレイ（タイトル・アップグレード・ゲームオーバー） */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 10, 6, 0.82);
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 20;
+    text-align: center;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 32px;
+    font-weight: 900;
+    color: #ffd93d;
+    text-shadow: 0 4px 0 #b85d00, 0 6px 16px rgba(0,0,0,0.8);
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  .sub {
+    color: #f3e5d8;
+    font-size: 14px;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+  .btn {
+    background: linear-gradient(180deg, #6bcb77, #3fa34d);
+    color: #fff;
+    border: none;
+    border-radius: 14px;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: 900;
+    box-shadow: 0 5px 0 #266a30, 0 8px 20px rgba(0,0,0,0.5);
+    cursor: pointer;
+    transition: transform 0.08s;
+  }
+  .btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #266a30;
+  }
+
+  /* アップグレード選択カード */
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 340px;
+    margin-top: 12px;
+  }
+  .card {
+    background: linear-gradient(135deg, #2d241c, #3e3126);
+    border: 2px solid #8c6d46;
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.1s, border-color 0.1s;
+    color: #fff;
+  }
+  .card:active {
+    transform: scale(0.97);
+    border-color: #ffd93d;
+  }
+  .card-icon {
+    font-size: 28px;
+    width: 44px;
+    height: 44px;
+    background: rgba(0,0,0,0.35);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .card-title { font-size: 15px; font-weight: 800; color: #ffd93d; }
+  .card-desc { font-size: 12px; color: #d8c8b8; margin-top: 2px; }
+
+  #hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.6);
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    pointer-events: none;
+    z-index: 10;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <div id="hud">
+    <div class="badge wave">WAVE <span id="waveNum">1</span></div>
+    <div class="badge ammo">弾 <span id="ammoNum">0</span></div>
+    <div class="badge hp">❤️ <span id="hpNum">5</span></div>
+  </div>
+  <canvas id="canvas"></canvas>
+  <div id="hint">コップを左右にドラッグして離すと落下！</div>
+
+  <!-- タイトル画面 -->
+  <div id="titleOverlay" class="overlay">
+    <h1>CUP DROP<br>HEROES</h1>
+    <p class="sub">コップからボールを落とし<br>倍率ゲートで増やして敵を一掃しよう！</p>
+    <button class="btn" id="startBtn">スタート</button>
+  </div>
+
+  <!-- アップグレード選択画面 -->
+  <div id="upgradeOverlay" class="overlay hidden">
+    <h1 style="font-size:26px;">WAVE CLEAR!</h1>
+    <p class="sub" style="margin-bottom:8px;">強化を1つ選んでください</p>
+    <div class="cards" id="upgradeCards"></div>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <h1 style="color:#ff6b6b; text-shadow:0 4px 0 #7a1c1c;">GAME OVER</h1>
+    <p class="sub" id="gameOverStats">WAVE 1 まで到達</p>
+    <button class="btn" id="retryBtn">もう一回！</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('gameContainer');
+
+const waveNumEl = document.getElementById('waveNum');
+const ammoNumEl = document.getElementById('ammoNum');
+const hpNumEl = document.getElementById('hpNum');
+const hintEl = document.getElementById('hint');
+const titleOverlay = document.getElementById('titleOverlay');
+const upgradeOverlay = document.getElementById('upgradeOverlay');
+const upgradeCards = document.getElementById('upgradeCards');
+const gameOverOverlay = document.getElementById('gameOverOverlay');
+const gameOverStats = document.getElementById('gameOverStats');
+
+// 論理サイズ（スマホ縦画面比率）
+let W = 400;
+let H = 760;
+const SURFACE_Y = 235; // 地上と地下の境界
+const PIPE_LEFT_X = 52;
+const PIPE_BOTTOM_Y = H - 72;
+
+function resize() {
+  const rect = container.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ゲーム状態
+let state = 'title'; // 'title' | 'drop' | 'battle' | 'upgrade' | 'gameover'
+let wave = 1;
+let hp = 5;
+let ammo = 0;
+let maxBallsVisual = 120;
+
+// プレイヤーステータス（強化で伸びる）
+let stats = {
+  startBalls: 8,
+  gateBonus: 0,
+  bulletDmg: 1,
+  pierce: 1,
+  fireRate: 7, // 毎秒発射数
+  heroSpeed: 1
+};
+
+// コップ
+let cup = {
+  x: W / 2,
+  y: SURFACE_Y + 46,
+  dragging: false,
+  dropped: false,
+  dropTimer: 0,
+  remainingToDrop: 0
+};
+
+// エンティティ配列
+let balls = [];
+let gates = [];
+let pegs = [];
+let enemies = [];
+let bullets = [];
+let particles = [];
+let floatingTexts = [];
+let pipeFlow = []; // 緑の土管を昇る弾の演出
+
+let fireCooldown = 0;
+let enemiesToSpawn = 0;
+let spawnTimer = 0;
+
+function resetGame() {
+  wave = 1;
+  hp = 5;
+  ammo = 0;
+  stats = {
+    startBalls: 8,
+    gateBonus: 0,
+    bulletDmg: 1,
+    pierce: 1,
+    fireRate: 7,
+    heroSpeed: 1
+  };
+  setupWave();
+}
+
+function setupWave() {
+  balls = [];
+  bullets = [];
+  particles = [];
+  floatingTexts = [];
+  pipeFlow = [];
+  enemies = [];
+  cup.x = W / 2;
+  cup.dropped = false;
+  cup.dragging = false;
+  cup.remainingToDrop = stats.startBalls;
+  cup.dropTimer = 0;
+  ammo = 0;
+
+  // ゲート配置をランダム生成
+  gates = [];
+  const rows = [SURFACE_Y + 145, SURFACE_Y + 235, SURFACE_Y + 325];
+  rows.forEach((ry, idx) => {
+    const isLeft = (idx % 2 === 0);
+    const multA = 2 + Math.floor(Math.random() * 2) + stats.gateBonus;
+    const multB = 3 + Math.floor(Math.random() * 2) + stats.gateBonus;
+    gates.push({
+      x: isLeft ? 105 : 225,
+      y: ry,
+      w: 110,
+      h: 22,
+      mult: multA,
+      type: 'mult',
+      hitCooldown: 0
+    });
+    if (idx === 1) {
+      gates.push({
+        x: isLeft ? 265 : 88,
+        y: ry + 42,
+        w: 85,
+        h: 20,
+        mult: Math.random() < 0.35 ? -1 : multB, // たまにマイナス罠
+        type: Math.random() < 0.35 ? 'trap' : 'mult',
+        hitCooldown: 0
+      });
+    }
+  });
+
+  // ピン（反射障害物）
+  pegs = [];
+  const pegRows = [SURFACE_Y + 100, SURFACE_Y + 190, SURFACE_Y + 280, SURFACE_Y + 370];
+  pegRows.forEach((py, r) => {
+    const count = 4 + (r % 2);
+    for (let i = 0; i < count; i++) {
+      const px = 98 + (i / (count - 1)) * (W - 140);
+      pegs.push({ x: px, y: py, r: 7 });
+    }
+  });
+
+  // 敵ウェーブ設定
+  enemiesToSpawn = 10 + wave * 6;
+  spawnTimer = 0;
+
+  updateHUD();
+  state = 'drop';
+  hintEl.classList.remove('hidden');
+  hintEl.textContent = 'コップを左右にドラッグして離すと落下！';
+}
+
+function updateHUD() {
+  waveNumEl.textContent = wave;
+  ammoNumEl.textContent = ammo;
+  hpNumEl.textContent = hp;
+}
+
+// 入力処理（マウス＆タッチ）
+function getPointerX(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  return ((clientX - rect.left) / rect.width) * W;
+}
+
+function onPointerDown(e) {
+  if (state !== 'drop' || cup.dropped) return;
+  cup.dragging = true;
+  cup.x = Math.max(92, Math.min(W - 42, getPointerX(e)));
+}
+function onPointerMove(e) {
+  if (!cup.dragging || state !== 'drop' || cup.dropped) return;
+  cup.x = Math.max(92, Math.min(W - 42, getPointerX(e)));
+}
+function onPointerUp() {
+  if (!cup.dragging || state !== 'drop' || cup.dropped) return;
+  cup.dragging = false;
+  cup.dropped = true;
+  hintEl.classList.add('hidden');
+}
+
+canvas.addEventListener('mousedown', onPointerDown);
+window.addEventListener('mousemove', onPointerMove);
+window.addEventListener('mouseup', onPointerUp);
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); onPointerDown(e); }, { passive: false });
+window.addEventListener('touchmove', (e) => { if (cup.dragging) onPointerMove(e); }, { passive: false });
+window.addEventListener('touchend', onPointerUp);
+
+// ボール生成（value=内部の弾価値）
+function spawnBall(x, y, vx, vy, value, lastGateIdx = -1) {
+  if (balls.length >= maxBallsVisual) {
+    // 見た目上限を超えたら既存ボールの価値に加算して軽量化
+    const target = balls[Math.floor(Math.random() * balls.length)];
+    target.value += value;
+    return;
+  }
+  balls.push({
+    x, y, vx, vy,
+    r: 6,
+    value,
+    passedGates: new Set(lastGateIdx >= 0 ? [lastGateIdx] : [])
+  });
+}
+
+function addFloatingText(x, y, text, color = '#ffd93d') {
+  floatingTexts.push({ x, y, text, color, life: 1 });
+}
+
+function spawnParticles(x, y, color, count = 6) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1 + Math.random() * 3.5;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      color,
+      life: 1
+    });
+  }
+}
+
+// アップグレード候補
+const ALL_UPGRADES = [
+  { icon: '🥤', title: '初期ボール +6', desc: 'コップから落ちるボールが6個増える', apply: () => { stats.startBalls += 6; } },
+  { icon: '✖️', title: 'ゲート倍率 +1', desc: 'すべての緑ゲートの倍率が+1アップ', apply: () => { stats.gateBonus += 1; } },
+  { icon: '🔥', title: '攻撃力 +1', desc: 'ヒーローの弾ダメージがアップ', apply: () => { stats.bulletDmg += 1; } },
+  { icon: '🏹', title: '貫通力 +1', desc: '弾が敵をさらに1体貫通する', apply: () => { stats.pierce += 1; } },
+  { icon: '⚡', title: '連射速度 UP', desc: '弾を撃つスピードが大幅に上昇', apply: () => { stats.fireRate += 4; } },
+  { icon: '❤️', title: 'HP回復 (+2)', desc: 'ライフを2回復する', apply: () => { hp += 2; } }
+];
+
+function showUpgradeScreen() {
+  state = 'upgrade';
+  upgradeCards.innerHTML = '';
+  const shuffled = [...ALL_UPGRADES].sort(() => Math.random() - 0.5).slice(0, 3);
+  shuffled.forEach(u => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div class="card-icon">${u.icon}</div>
+      <div>
+        <div class="card-title">${u.title}</div>
+        <div class="card-desc">${u.desc}</div>
+      </div>
+    `;
+    div.onclick = () => {
+      u.apply();
+      upgradeOverlay.classList.add('hidden');
+      wave++;
+      setupWave();
+    };
+    upgradeCards.appendChild(div);
+  });
+  upgradeOverlay.classList.remove('hidden');
+}
+
+// メインループ
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  // 浮き文字＆パーティクル
+  floatingTexts.forEach(t => { t.y -= 35 * dt; t.life -= dt * 1.4; });
+  floatingTexts = floatingTexts.filter(t => t.life > 0);
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life -= dt * 2.2; });
+  particles = particles.filter(p => p.life > 0);
+
+  if (state === 'drop') {
+    // コップからボールを順次投下
+    if (cup.dropped && cup.remainingToDrop > 0) {
+      cup.dropTimer -= dt;
+      if (cup.dropTimer <= 0) {
+        spawnBall(cup.x + (Math.random() - 0.5) * 14, cup.y + 18, (Math.random() - 0.5) * 35, 30, 1);
+        cup.remainingToDrop--;
+        cup.dropTimer = 0.06;
+      }
+    }
+
+    // ボール物理
+    const gravity = 460;
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      b.vy += gravity * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // 左右壁反射（左は土管の壁）
+      if (b.x < 82 + b.r) { b.x = 82 + b.r; b.vx = Math.abs(b.vx) * 0.72; }
+      if (b.x > W - 18 - b.r) { b.x = W - 18 - b.r; b.vx = -Math.abs(b.vx) * 0.72; }
+
+      // ピン衝突
+      for (const p of pegs) {
+        const dx = b.x - p.x;
+        const dy = b.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < b.r + p.r) {
+          const nx = dx / (dist || 1);
+          const ny = dy / (dist || 1);
+          b.x = p.x + nx * (b.r + p.r);
+          b.y = p.y + ny * (b.r + p.r);
+          const dot = b.vx * nx + b.vy * ny;
+          b.vx = (b.vx - 2 * dot * nx) * 0.72 + (Math.random() - 0.5) * 12;
+          b.vy = (b.vy - 2 * dot * ny) * 0.65;
+        }
+      }
+
+      // ゲート通過判定
+      gates.forEach((g, gIdx) => {
+        if (b.passedGates.has(gIdx)) return;
+        if (b.x > g.x && b.x < g.x + g.w && b.y > g.y && b.y < g.y + g.h) {
+          b.passedGates.add(gIdx);
+          if (g.type === 'trap') {
+            b.value = Math.max(0, Math.floor(b.value * 0.5));
+            addFloatingText(b.x, b.y, '÷2', '#ff6b6b');
+            if (b.value <= 0) {
+              balls.splice(i, 1);
+            }
+          } else {
+            const mult = g.mult;
+            const addCount = Math.min(mult - 1, 5);
+            for (let k = 0; k < addCount; k++) {
+              spawnBall(
+                b.x + (Math.random() - 0.5) * 12,
+                b.y + 4,
+                (Math.random() - 0.5) * 70,
+                b.vy * 0.8 + Math.random() * 20,
+                b.value,
+                gIdx
+              );
+            }
+            // 残りの倍率分は既存ボールの価値へ
+            if (mult - 1 > addCount) {
+              b.value *= Math.ceil(mult / (addCount + 1));
+            }
+            addFloatingText(g.x + g.w / 2, g.y, `×${mult}!`, '#6bcb77');
+            spawnParticles(b.x, b.y, '#6bcb77', 4);
+          }
+        }
+      });
+
+      // 下部の吸い込み（土管へ）
+      if (b.y > PIPE_BOTTOM_Y - 12) {
+        ammo += b.value;
+        pipeFlow.push({ t: 0 });
+        balls.splice(i, 1);
+        updateHUD();
+      }
+    }
+
+    // 全部落ち終わったらバトル開始
+    if (cup.dropped && cup.remainingToDrop === 0 && balls.length === 0) {
+      if (ammo <= 0) ammo = 3; // 最低保証
+      updateHUD();
+      state = 'battle';
+    }
+  }
+
+  // 土管を昇る演出
+  pipeFlow.forEach(f => { f.t += dt * 1.4; });
+  pipeFlow = pipeFlow.filter(f => f.t < 1);
+
+  // バトルフェーズ
+  if (state === 'battle') {
+    // 敵スポーン
+    if (enemiesToSpawn > 0) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        const isBoss = (enemiesToSpawn === 1 && wave % 2 === 0);
+        enemies.push({
+          x: W - 40,
+          y: SURFACE_Y - (isBoss ? 22 : 14),
+          r: isBoss ? 22 : 13,
+          hp: isBoss ? wave * 12 + 10 : Math.ceil(wave * 1.5),
+          maxHp: isBoss ? wave * 12 + 10 : Math.ceil(wave * 1.5),
+          speed: isBoss ? 24 : 38 + Math.random() * 14 + wave * 2,
+          isBoss
+        });
+        enemiesToSpawn--;
+        spawnTimer = Math.max(0.22, 0.55 - wave * 0.03);
+      }
+    }
+
+    // ヒーローの自動射撃
+    fireCooldown -= dt;
+    if (ammo > 0 && enemies.length > 0 && fireCooldown <= 0) {
+      bullets.push({
+        x: 92,
+        y: SURFACE_Y - 22,
+        vx: 460,
+        dmg: stats.bulletDmg,
+        pierce: stats.pierce
+      });
+      ammo--;
+      updateHUD();
+      fireCooldown = 1 / stats.fireRate;
+    }
+
+    // 弾移動＆当たり判定
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const bu = bullets[i];
+      bu.x += bu.vx * dt;
+      if (bu.x > W + 20) {
+        bullets.splice(i, 1);
+        continue;
+      }
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const en = enemies[j];
+        if (Math.abs(bu.x - en.x) < en.r + 6) {
+          en.hp -= bu.dmg;
+          spawnParticles(en.x, en.y, '#ffd93d', 3);
+          bu.pierce--;
+          if (en.hp <= 0) {
+            spawnParticles(en.x, en.y, '#6bcb77', 8);
+            enemies.splice(j, 1);
+          }
+          if (bu.pierce <= 0) {
+            bullets.splice(i, 1);
+            break;
+          }
+        }
+      }
+    }
+
+    // 敵移動
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const en = enemies[i];
+      en.x -= en.speed * dt;
+      if (en.x < 78) {
+        hp -= en.isBoss ? 2 : 1;
+        updateHUD();
+        spawnParticles(78, SURFACE_Y - 18, '#ff6b6b', 10);
+        enemies.splice(i, 1);
+        if (hp <= 0) {
+          state = 'gameover';
+          gameOverStats.textContent = `WAVE ${wave} まで到達しました`;
+          gameOverOverlay.classList.remove('hidden');
+          return;
+        }
+      }
+    }
+
+    // 敵全滅でクリア
+    if (enemiesToSpawn === 0 && enemies.length === 0) {
+      showUpgradeScreen();
+    }
+  }
+}
+
+function draw() {
+  // === 地上パート（空と森） ===
+  const sky = ctx.createLinearGradient(0, 0, 0, SURFACE_Y);
+  sky.addColorStop(0, '#4fa8d5');
+  sky.addColorStop(1, '#a9e2f3');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, SURFACE_Y);
+
+  // 遠くの木々
+  for (let x = 30; x < W; x += 65) {
+    ctx.fillStyle = '#5c4033';
+    ctx.fillRect(x, SURFACE_Y - 52, 8, 52);
+    ctx.fillStyle = '#d96b27';
+    ctx.beginPath();
+    ctx.arc(x + 4, SURFACE_Y - 62, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 地面
+  ctx.fillStyle = '#6bcb77';
+  ctx.fillRect(0, SURFACE_Y - 8, W, 12);
+
+  // === 地下パート（土） ===
+  const dirt = ctx.createLinearGradient(0, SURFACE_Y, 0, H);
+  dirt.addColorStop(0, '#6e472b');
+  dirt.addColorStop(1, '#3b2414');
+  ctx.fillStyle = dirt;
+  ctx.fillRect(0, SURFACE_Y + 4, W, H - SURFACE_Y);
+
+  // プレイエリア（暗い縦穴）
+  ctx.fillStyle = '#2d1c10';
+  ctx.fillRect(82, SURFACE_Y + 4, W - 100, PIPE_BOTTOM_Y - SURFACE_Y - 4);
+
+  // === 緑の土管（右：敵が出てくる） ===
+  ctx.fillStyle = '#4ea832';
+  ctx.fillRect(W - 42, SURFACE_Y - 54, 42, 46);
+  ctx.fillStyle = '#73d44f';
+  ctx.fillRect(W - 46, SURFACE_Y - 58, 12, 54);
+
+  // === 緑の土管（左〜下：弾を運ぶ） ===
+  ctx.fillStyle = '#3f8f29';
+  ctx.fillRect(PIPE_LEFT_X - 18, SURFACE_Y - 12, 36, PIPE_BOTTOM_Y - SURFACE_Y + 30);
+  ctx.fillRect(PIPE_LEFT_X - 18, PIPE_BOTTOM_Y - 12, W - 18 - PIPE_LEFT_X + 18, 30);
+  // 土管ハイライト
+  ctx.fillStyle = '#6bcb77';
+  ctx.fillRect(PIPE_LEFT_X - 10, SURFACE_Y - 12, 8, PIPE_BOTTOM_Y - SURFACE_Y + 26);
+  // 土管の受け口（下）
+  ctx.fillStyle = '#5ac441';
+  ctx.fillRect(82, PIPE_BOTTOM_Y - 20, W - 100, 14);
+  ctx.strokeStyle = '#235916';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(82, PIPE_BOTTOM_Y - 20, W - 100, 14);
+
+  // 土管内を流れる弾アニメーション
+  pipeFlow.forEach(f => {
+    const px = PIPE_LEFT_X;
+    const py = PIPE_BOTTOM_Y - f.t * (PIPE_BOTTOM_Y - SURFACE_Y);
+    ctx.fillStyle = '#ffd93d';
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // === ゲート描画 ===
+  gates.forEach(g => {
+    ctx.fillStyle = g.type === 'trap' ? 'rgba(255, 80, 80, 0.85)' : 'rgba(65, 200, 90, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(g.x, g.y, g.w, g.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(g.type === 'trap' ? '÷2' : `×${g.mult}`, g.x + g.w / 2, g.y + g.h / 2 + 1);
+  });
+
+  // === ピン描画 ===
+  pegs.forEach(p => {
+    ctx.fillStyle = '#d9b382';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#6e472b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // === ボール描画 ===
+  balls.forEach(b => {
+    ctx.fillStyle = '#ffd93d';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b85d00';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+
+  // === コップ描画 ===
+  if (state === 'drop') {
+    ctx.save();
+    ctx.translate(cup.x, cup.y);
+    ctx.fillStyle = '#f8f9fa';
+    ctx.beginPath();
+    ctx.moveTo(-22, -16);
+    ctx.lineTo(22, -16);
+    ctx.lineTo(15, 22);
+    ctx.lineTo(-15, 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#adb5bd';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#222';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cup.remainingToDrop, 0, 4);
+    ctx.restore();
+  }
+
+  // === ヒーロー描画 ===
+  ctx.fillStyle = '#3d2c2e';
+  ctx.fillRect(62, SURFACE_Y - 38, 22, 30);
+  // 帽子
+  ctx.fillStyle = '#6b3e2e';
+  ctx.fillRect(54, SURFACE_Y - 46, 38, 7);
+  ctx.fillRect(60, SURFACE_Y - 58, 26, 13);
+  // 銃
+  ctx.fillStyle = '#ced4da';
+  ctx.fillRect(82, SURFACE_Y - 26, 14, 6);
+
+  // === 弾描画 ===
+  bullets.forEach(bu => {
+    ctx.fillStyle = '#ffd93d';
+    ctx.beginPath();
+    ctx.ellipse(bu.x, bu.y, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // === 敵描画 ===
+  enemies.forEach(en => {
+    ctx.fillStyle = en.isBoss ? '#9b2226' : '#2a9d8f';
+    ctx.beginPath();
+    ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // 目
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(en.x - en.r * 0.5, en.y - 4, 5, 5);
+    // HPバー
+    const bw = en.r * 2;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(en.x - en.r, en.y - en.r - 9, bw, 5);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillRect(en.x - en.r, en.y - en.r - 9, bw * Math.max(0, en.hp / en.maxHp), 5);
+  });
+
+  // === パーティクル ===
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // === 浮き文字 ===
+  floatingTexts.forEach(t => {
+    ctx.globalAlpha = Math.max(0, t.life);
+    ctx.fillStyle = t.color;
+    ctx.font = '900 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 3;
+    ctx.strokeText(t.text, t.x, t.y);
+    ctx.fillText(t.text, t.x, t.y);
+  });
+  ctx.globalAlpha = 1;
+}
+
+// ボタンイベント
+document.getElementById('startBtn').onclick = () => {
+  titleOverlay.classList.add('hidden');
+  resetGame();
+};
+document.getElementById('retryBtn').onclick = () => {
+  gameOverOverlay.classList.add('hidden');
+  resetGame();
+};
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
